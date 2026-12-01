@@ -15,6 +15,7 @@ namespace Gizmo.Client.UI.View.Services
         private readonly HostGroupViewState _hostGroupViewState;
         private readonly SemaphoreSlim _disallowedRefreshLock = new(1);
         private Timer? _disallowedRefreshTimer;
+        private int _catalogSyncMinute = -1;
         private const int PRODUCT_DISALLOWED_REFFRESH_INTERVAL = 1000;
 
         public UserProductViewStateLookupService(
@@ -40,8 +41,7 @@ namespace Gizmo.Client.UI.View.Services
                 }
                 else if (e.State == LoginState.LoginCompleted)
                 {
-                    _disallowedRefreshTimer ??= new Timer(ProductDisallowedRefreshCallback);
-                    _disallowedRefreshTimer.Change(PRODUCT_DISALLOWED_REFFRESH_INTERVAL, PRODUCT_DISALLOWED_REFFRESH_INTERVAL);
+                    StartCatalogRefreshTimer();
                 }
             }
             catch (Exception ex)
@@ -50,15 +50,45 @@ namespace Gizmo.Client.UI.View.Services
             }
         }
 
+        private void StartCatalogRefreshTimer()
+        {
+            _catalogSyncMinute = DateTime.Now.Minute;
+            _disallowedRefreshTimer ??= new Timer(ProductDisallowedRefreshCallback);
+            _disallowedRefreshTimer.Change(PRODUCT_DISALLOWED_REFFRESH_INTERVAL, PRODUCT_DISALLOWED_REFFRESH_INTERVAL);
+        }
+
+        private async Task ReloadCatalogAsync(CancellationToken cancellationToken = default)
+        {
+            var clientResult = await _gizmoClient.UserProductsGetAsync(new() { Pagination = new() { Limit = -1 } }, cancellationToken);
+            var data = clientResult.Data.ToDictionary(key => key.Id, value => Map(value));
+            await ReplaceInitializedDataAsync(data, cancellationToken);
+        }
+
+        private async void OnProductChange(object? sender, ProductChangeEventArgs e)
+        {
+            try
+            {
+                await ReloadCatalogAsync();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Error handling product change.");
+            }
+        }
+
         #region OVERRIDED FUNCTIONS
         protected override Task OnInitializing(CancellationToken ct)
         {
             _gizmoClient.LoginStateChange += OnUserLoginStateChange;
+            _gizmoClient.ProductChange += OnProductChange;
+            if (_gizmoClient.IsUserLoggedIn)
+                StartCatalogRefreshTimer();
             return base.OnInitializing(ct);
         }
         protected override void OnDisposing(bool isDisposing)
         {
-            _gizmoClient.LoginStateChange += OnUserLoginStateChange;
+            _gizmoClient.LoginStateChange -= OnUserLoginStateChange;
+            _gizmoClient.ProductChange -= OnProductChange;
             base.OnDisposing(isDisposing);
         }
         protected override async Task<IDictionary<int, UserProductViewState>> DataInitializeAsync(CancellationToken cToken)
@@ -507,12 +537,20 @@ namespace Gizmo.Client.UI.View.Services
             {
                 try
                 {
+                    var minute = DateTime.Now.Minute;
+                    if (minute != _catalogSyncMinute)
+                    {
+                        _catalogSyncMinute = minute;
+                        await ReloadCatalogAsync();
+                    }
+
                     var products = await GetFilteredStatesAsync(null, default);
                     foreach (var product in products)
                     {
                         var wasDissallowed = product.DisallowPurchase;
+                        var wasDisallowUse = product.DisallowUse;
                         RefreshProductAvailability(product);
-                        if (wasDissallowed != product.DisallowPurchase)
+                        if (wasDissallowed != product.DisallowPurchase || wasDisallowUse != product.DisallowUse)
                             DebounceViewStateChange(product);
                     }
                 }

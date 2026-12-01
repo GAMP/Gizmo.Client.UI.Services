@@ -63,6 +63,7 @@ namespace Gizmo.Client
         public event EventHandler<AppExeChangeEventArgs>? AppExeChange;
         public event EventHandler<FeedChangeEventArgs>? FeedChange;
         public event EventHandler<NewsChangeEventArgs>? NewsChange;
+        public event EventHandler<ProductChangeEventArgs>? ProductChange;
         public event EventHandler<PersonalFileChangeEventArgs>? PersonalFileChange;
         public event EventHandler<AppLinkChangeEventArgs>? AppLinkChange;
         public event EventHandler<ConnectionStateEventArgs>? ConnectionStateChange;

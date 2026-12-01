@@ -101,8 +101,11 @@ namespace Gizmo.Client.UI.View.Services
             DebounceViewStateChanged();
         }
 
-        private async void UpdateUserGroupedProductsOnChangeAsync(object? _, EventArgs __) =>
+        private async void UpdateUserGroupedProductsOnChangeAsync(object? _, EventArgs __)
+        {
+            await UpdateUserProductGroupsAsync();
             await UpdateUserGroupedProductsAsync(ViewState.SelectedUserProductGroupId);
+        }
         private async void UpdateUserProductGroupsOnChangeAsync(object? _, EventArgs __) =>
             await UpdateUserProductGroupsAsync();
 
