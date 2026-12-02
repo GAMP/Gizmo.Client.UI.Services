@@ -3,6 +3,7 @@ using System.Threading;
 using Gizmo.Client.Options;
 using Gizmo.Client.UI.Services;
 using Gizmo.Client.UI.View.States;
+using Gizmo.UI;
 using Gizmo.UI.Services;
 using Gizmo.UI.View.Services;
 using Microsoft.AspNetCore.Components.Routing;
@@ -17,15 +18,21 @@ namespace Gizmo.Client.UI.View.Services
     {
         public UserLoginStatusViewService(UserLoginStatusViewState viewState,
             IGizmoClient gizmoClient,
+            IUserPendingAgreementsService userPendingAgreementsService,
+            GlobalCancellationService globalCancellationService,
             ILogger<UserLoginStatusViewService> logger,
             IServiceProvider serviceProvider,
             IClientDialogService dialogService,
             UserChangePasswordViewService userChangePasswordViewService,
             UserChangeProfileViewService userChangeProfileViewService,
             IOptions<ClientHomeOptions> clientHomeOptions,
-            IUICompositionService uICompositionService) : base(viewState, logger, serviceProvider)
+            IUICompositionService uICompositionService,
+            ILocalizationService localizationService) : base(viewState, logger, serviceProvider)
         {
             _gizmoClient = gizmoClient;
+            _localizationService = localizationService;
+            _userPendingAgreementsService = userPendingAgreementsService;
+            _globalCancellationService = globalCancellationService;
             _userChangePasswordViewService = userChangePasswordViewService;
             _userChangeProfileViewService = userChangeProfileViewService;
             _dialogService = dialogService;
@@ -34,13 +41,17 @@ namespace Gizmo.Client.UI.View.Services
         }
 
         private readonly IGizmoClient _gizmoClient;
+        private readonly IUserPendingAgreementsService _userPendingAgreementsService;
+        private readonly GlobalCancellationService _globalCancellationService;
         private readonly UserChangePasswordViewService _userChangePasswordViewService;
         private readonly UserChangeProfileViewService _userChangeProfileViewService;
         private readonly IClientDialogService _dialogService;
         private readonly IOptions<ClientHomeOptions> _clientHomeOptions;
         private readonly IUICompositionService _uICompositionService;
+        private readonly ILocalizationService _localizationService;
 
         private bool _isLoggedIn = false;
+        private CancellationTokenSource? _agreementSessionCancellation;
 
         protected override Task OnInitializing(CancellationToken ct)
         {
@@ -54,10 +65,66 @@ namespace Gizmo.Client.UI.View.Services
             base.OnDisposing(isDisposing);
 
             _gizmoClient.LoginStateChange -= OnUserLoginStateChange;
+            ReplaceAgreementSessionCancellation(null);
+        }
+
+        /// <summary>
+        /// Loads the pending agreements, offering a retry while loading fails.
+        /// </summary>
+        /// <returns>The agreements, or null when the user canceled the retry.</returns>
+        private async Task<IReadOnlyList<PendingAgreement>?> GetPendingAgreementsAsync(CancellationToken cancellationToken)
+        {
+            while (true)
+            {
+                try
+                {
+                    return await _userPendingAgreementsService.GetPendingAsync(cancellationToken);
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    Logger.LogError(ex, "Loading pending user agreements failed.");
+                }
+
+                var addDialogResult = await _dialogService.ShowAlertDialogAsync(
+                    _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_GEN_AN_ERROR_HAS_OCCURRED)),
+                    _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_USER_AGREEMENT_LOAD_ERROR_MESSAGE)),
+                    AlertDialogButtons.RetryCancel, AlertTypes.Danger, cancellationToken);
+
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    addDialogResult.Controller?.Dismiss();
+                    return null;
+                }
+
+                if (addDialogResult.Result != AddComponentResultCode.Opened)
+                    return null;
+
+                var dialogResult = await addDialogResult.WaitForResultAsync(cancellationToken);
+                if (addDialogResult.Result != AddComponentResultCode.Ok || dialogResult?.Button != AlertDialogResultButton.Retry)
+                    return null;
+            }
+        }
+
+        private void ReplaceAgreementSessionCancellation(CancellationTokenSource? sessionCancellation)
+        {
+            using var previousSession = Interlocked.Exchange(ref _agreementSessionCancellation, sessionCancellation);
+            previousSession?.Cancel();
         }
 
         private async void OnUserLoginStateChange(object? sender, UserLoginStateChangeEventArgs e)
         {
+            var agreementCancellationToken = CancellationToken.None;
+            if (e.State == LoginState.LoginCompleted)
+            {
+                var sessionCancellation = _globalCancellationService.GetLinkedTokenSource(CancellationToken.None);
+                agreementCancellationToken = sessionCancellation.Token;
+                ReplaceAgreementSessionCancellation(sessionCancellation);
+            }
+            else if (e.State is LoginState.LoggingIn or LoginState.LoggingOut or LoginState.LoggedOut)
+            {
+                ReplaceAgreementSessionCancellation(null);
+            }
+
             switch (e.State)
             {
                 case LoginState.LoginCompleted: // use login completed so the ui will only be unblocked when all login procedures have finished
@@ -105,14 +172,24 @@ namespace Gizmo.Client.UI.View.Services
 
                     //get all current outstanding user agreements
                     //the result will contain all unacepted or always showing agreements
-                    var userAgreements = await _gizmoClient.UserAgreementsPendingGetAsync(new Web.Api.Models.UserAgreementsFilter());
+                    agreementCancellationToken.ThrowIfCancellationRequested();
+                    var userAgreements = await GetPendingAgreementsAsync(agreementCancellationToken);
+                    agreementCancellationToken.ThrowIfCancellationRequested();
 
-                    if (userAgreements.Data.Any())
+                    if (userAgreements == null)
+                    {
+                        //the agreements could not be loaded and the user did not retry, the session cannot continue without them
+                        await _gizmoClient.UserLogoutAsync();
+                        return;
+                    }
+
+                    if (userAgreements.Count > 0)
                     {
                         try
                         {
-                            foreach (var userAgreement in userAgreements.Data)
+                            foreach (var userAgreement in userAgreements)
                             {
+                                agreementCancellationToken.ThrowIfCancellationRequested();
                                 bool agreementPassed = false;
 
                                 //show user agreement to the user
@@ -121,12 +198,19 @@ namespace Gizmo.Client.UI.View.Services
                                     Name = userAgreement.Name,
                                     Agreement = userAgreement.Agreement,
                                     IsRejectable = userAgreement.IsRejectable
-                                });
+                                }, cancellationToken: agreementCancellationToken);
+
+                                if (agreementCancellationToken.IsCancellationRequested)
+                                {
+                                    addDialogResult.Controller?.Dismiss();
+                                    return;
+                                }
 
                                 if (addDialogResult.Result == AddComponentResultCode.Opened)
                                 {
                                     //wait for the agreement acceptance result
-                                    var agreementDialogResult = await addDialogResult.WaitForResultAsync();
+                                    var agreementDialogResult = await addDialogResult.WaitForResultAsync(agreementCancellationToken);
+                                    agreementCancellationToken.ThrowIfCancellationRequested();
 
                                     if (addDialogResult.Result == AddComponentResultCode.Ok)
                                     {
@@ -138,7 +222,10 @@ namespace Gizmo.Client.UI.View.Services
                                             //if agreement does not ignore state we need to accept it
                                             //this will cause agreement not to show up again for the current user
                                             if (!userAgreement.IgnoreState)
-                                                await _gizmoClient.UserAgreementAcceptAsync(userAgreement.Id);
+                                            {
+                                                await _userPendingAgreementsService.AcceptAsync(userAgreement.Id, agreementCancellationToken);
+                                                agreementCancellationToken.ThrowIfCancellationRequested();
+                                            }
                                         }
                                         else
                                         {
@@ -175,10 +262,17 @@ namespace Gizmo.Client.UI.View.Services
                     }
                 }
             }
+            catch (OperationCanceledException) when (agreementCancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
             catch (Exception ex)
             {
                 Logger.LogError(ex, "Processing user agreements during user login failed.");
             }
+
+            if (agreementCancellationToken.IsCancellationRequested)
+                return;
 
             try
             {
