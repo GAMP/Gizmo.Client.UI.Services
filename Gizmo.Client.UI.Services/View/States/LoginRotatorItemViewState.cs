@@ -17,6 +17,11 @@ namespace Gizmo.Client.UI.View.States
         /// </summary>
         public double PositionSeconds { get; internal set; }
 
+        /// <summary>
+        /// Position in the shared playlist. Sequential transitions follow it, so every client uses the same animation for the same slide.
+        /// </summary>
+        public int Index { get; internal set; }
+
         #endregion
     }
 }

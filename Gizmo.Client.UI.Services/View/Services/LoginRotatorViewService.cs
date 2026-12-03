@@ -123,7 +123,8 @@ namespace Gizmo.Client.UI.View.Services
                 slots.Add(new RotatorSlot(new LoginRotatorItemViewState()
                 {
                     MediaPath = Path.Combine("https://", "rotator", relativePath).Replace('\\', '/'),
-                    IsVideo = isVideo
+                    IsVideo = isVideo,
+                    Index = slots.Count
                 }, durationSeconds, startSeconds));
 
                 startSeconds += durationSeconds;
