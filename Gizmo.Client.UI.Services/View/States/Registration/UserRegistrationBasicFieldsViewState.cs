@@ -17,6 +17,7 @@ namespace Gizmo.Client.UI.View.States
         [Required(ErrorMessageResourceType = typeof(Resources.Properties.Resources), ErrorMessageResourceName = "GIZ_GEN_VE_REQUIRED_FIELD")]
         [FileInvalidCharactersValidation]
         [StringLength(30, ErrorMessageResourceType = typeof(Resources.Properties.Resources), ErrorMessageResourceName = "GIZ_GEN_VE_MAX_LENGTH")]
+        [MinLength(3, ErrorMessageResourceType = typeof(Resources.Properties.Resources), ErrorMessageResourceName = "GIZ_GEN_VE_USERNAME_MIN_LENGTH")]
         public string Username { get; internal set; } = string.Empty;
 
         /// <summary>

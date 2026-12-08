@@ -36,6 +36,7 @@ namespace Gizmo.Client.UI.Services
         {
             services.AddClientUIServices();
             services.AddSingleton<IRegistrationSessionService, RegistrationSessionService>();
+            services.AddTransient<IUserUsernameService, UserUsernameService>();
             services.AddSingleton<IPasswordRecoverySessionService, PasswordRecoverySessionService>();
             services.AddClientViewServices();
             services.AddClientViewStates();
