@@ -25,6 +25,11 @@ namespace Gizmo.Client.UI.View.States
 
         public string ErrorMessage { get; internal set; } = string.Empty;
 
+        /// <summary>
+        /// Gets a value indicating that the selected method confirms the phone without a code (wait call, push confirmation).
+        /// </summary>
+        public bool IsConfirmedWithoutCode { get; internal set; }
+
         #endregion
     }
 }

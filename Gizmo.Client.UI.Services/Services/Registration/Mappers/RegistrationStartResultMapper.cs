@@ -32,6 +32,11 @@ internal static class RegistrationStartResultMapper
                 PhoneNumber:      callRequired.PhoneNumber,
                 ExpiresInSeconds: callRequired.ExpiresInSeconds,
                 CapabilityGuid:   callRequired.CapabilityGuid),
+            ApprovalRequiredResult approvalRequired => new RegistrationStartResult.ApprovalRequired(
+                Token:            approvalRequired.Token,
+                Destination:      approvalRequired.MaskedRecipientAddress ?? ComputeDestination(request),
+                ExpiresInSeconds: approvalRequired.ExpiresInSeconds,
+                CapabilityGuid:   approvalRequired.CapabilityGuid),
 
             _ => new RegistrationStartResult.Failed(RegistrationStartCode.Unknown),
         };
