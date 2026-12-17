@@ -48,6 +48,8 @@ public interface IPasswordRecoverySessionService
 
     void SetCallStartResult(string token, string phoneNumber, int expiresInSeconds);
 
+    void SetPushStartResult(string token, string destination, int expiresInSeconds);
+
     void SetTokenConfirmed(bool value);
 
     void SetCodeConfirmed(bool value);

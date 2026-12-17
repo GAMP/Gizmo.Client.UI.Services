@@ -4,6 +4,7 @@ using Gizmo.Client.UI.View.States;
 using Gizmo.UI;
 using Gizmo.UI.Services;
 using Gizmo.UI.View.Services;
+using Gizmo.Extensibility;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
@@ -170,6 +171,14 @@ namespace Gizmo.Client.UI.View.Services
             ViewState.ErrorMessage = string.Empty;
         }
 
+        public void SelectOtherMethod()
+        {
+            CancelTimer();
+            CancelAsyncActionPolling();
+            _session.SetShowAllProviders(true);
+            NavigationService.NavigateTo(ClientRoutes.PasswordRecoveryRoute);
+        }
+
         public void Clear()
         {
             ViewState.ConfirmationCode = string.Empty;
@@ -179,6 +188,7 @@ namespace Gizmo.Client.UI.View.Services
             ViewState.QrCode = null;
             ViewState.CallPhoneNumber = null;
             ViewState.IsQrExpired = false;
+            ViewState.IsExpired = false;
             ViewState.SecondsLeft = 0;
             ViewState.IsLoading = false;
             ViewState.HasError = false;
@@ -204,6 +214,7 @@ namespace Gizmo.Client.UI.View.Services
             ViewState.QrCode = null;
             ViewState.CallPhoneNumber = _session.CallPhoneNumber;
             ViewState.IsQrExpired = false;
+            ViewState.IsExpired = false;
             ViewState.IsLoading = false;
             ViewState.HasError = false;
             ViewState.ErrorMessage = string.Empty;
@@ -213,7 +224,14 @@ namespace Gizmo.Client.UI.View.Services
             {
                 case PasswordRecoveryAction.Code:
                     var channel = _session.ActiveProvider?.Channel ?? PasswordRecoveryChannel.Email;
-                    ViewState.ConfirmationCodeMessage = channel == PasswordRecoveryChannel.Email
+                    var capabilityGuid = _session.ActiveProvider?.CapabilityGuid ?? Guid.Empty;
+                    ViewState.ConfirmationCodeMessage = capabilityGuid == IntegrationCapabilities.TelegramCode
+                        ? _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_USER_CONFIRMATION_TELEGRAM_MESSAGE), _session.Destination)
+                        : capabilityGuid == IntegrationCapabilities.VoiceCode
+                        ? _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_USER_CONFIRMATION_VOICE_MESSAGE), _session.Destination)
+                        : capabilityGuid == IntegrationCapabilities.FlashCall
+                        ? _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_USER_CONFIRMATION_FLASH_CALL_MESSAGE), _session.Destination)
+                        : channel == PasswordRecoveryChannel.Email
                         ? _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_USER_CONFIRMATION_EMAIL_MESSAGE), _session.Destination)
                         : _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_PASSWORD_RECOVERY_PLEASE_ENTER_RECOVERY_CODE), _session.Destination);
                     ViewState.RaiseChanged();
@@ -239,6 +257,14 @@ namespace Gizmo.Client.UI.View.Services
                     ViewState.ConfirmationCodeMessage = string.Empty;
                     ViewState.RaiseChanged();
                     StartAsyncActionPolling();
+                    _ = StartExpiryTimerAsync();
+                    break;
+
+                case PasswordRecoveryAction.Push:
+                    ViewState.ConfirmationCodeMessage = _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_CONFIRMATION_PUSH_HINT), _session.Destination);
+                    ViewState.RaiseChanged();
+                    StartAsyncActionPolling();
+                    _ = StartExpiryTimerAsync();
                     break;
 
                 default:
@@ -276,6 +302,23 @@ namespace Gizmo.Client.UI.View.Services
             }, Logger);
         }
 
+        private Task StartExpiryTimerAsync()
+        {
+            return _timer.StartAsync(_session.ExpiresInSeconds, secs =>
+            {
+                ViewState.SecondsLeft = secs;
+
+                if (secs <= 0)
+                {
+                    ViewState.IsExpired = true;
+                    CancelAsyncActionPolling();
+                }
+
+                ViewState.RaiseChanged();
+                return Task.CompletedTask;
+            }, Logger);
+        }
+
         private void CancelTimer() => _timer.Cancel();
 
         private void StartAsyncActionPolling()
@@ -294,11 +337,16 @@ namespace Gizmo.Client.UI.View.Services
                 try
                 {
                     var result = await _passwordRecoveryService.IsTokenConfirmedAsync(_session.Token, cancellationToken);
+
+                    if (cancellationToken.IsCancellationRequested)
+                        return;
+
                     transientFailureCount = 0;
 
                     if (result.IsConfirmed)
                     {
                         _session.SetTokenConfirmed(true);
+                        CancelTimer();
                         CancelAsyncActionPolling();
                         NavigationService.NavigateTo(ClientRoutes.PasswordRecoverySetNewPasswordRoute);
                         return;
@@ -306,7 +354,7 @@ namespace Gizmo.Client.UI.View.Services
 
                     await Task.Delay(TokenPollInterval, cancellationToken);
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     return;
                 }
@@ -321,7 +369,7 @@ namespace Gizmo.Client.UI.View.Services
                         {
                             await Task.Delay(TransientFailureRetryDelay, cancellationToken);
                         }
-                        catch (OperationCanceledException)
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                         {
                             return;
                         }
