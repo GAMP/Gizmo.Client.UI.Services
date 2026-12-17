@@ -229,6 +229,8 @@ namespace Gizmo.Client.UI.View.Services
                         ? _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_USER_CONFIRMATION_TELEGRAM_MESSAGE), _session.Destination)
                         : capabilityGuid == IntegrationCapabilities.VoiceCode
                         ? _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_USER_CONFIRMATION_VOICE_MESSAGE), _session.Destination)
+                        : capabilityGuid == IntegrationCapabilities.FlashCall
+                        ? _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_USER_CONFIRMATION_FLASH_CALL_MESSAGE), _session.Destination)
                         : channel == PasswordRecoveryChannel.Email
                         ? _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_USER_CONFIRMATION_EMAIL_MESSAGE), _session.Destination)
                         : _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_PASSWORD_RECOVERY_PLEASE_ENTER_RECOVERY_CODE), _session.Destination);

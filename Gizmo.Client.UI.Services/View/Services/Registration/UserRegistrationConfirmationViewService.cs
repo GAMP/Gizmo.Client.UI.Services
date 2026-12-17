@@ -199,6 +199,8 @@ namespace Gizmo.Client.UI.View.Services
                 ? _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_USER_CONFIRMATION_TELEGRAM_MESSAGE), _registrationSession.Destination)
                 : capabilityGuid == IntegrationCapabilities.VoiceCode
                 ? _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_USER_CONFIRMATION_VOICE_MESSAGE), _registrationSession.Destination)
+                : capabilityGuid == IntegrationCapabilities.FlashCall
+                ? _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_USER_CONFIRMATION_FLASH_CALL_MESSAGE), _registrationSession.Destination)
                 : _registrationSession.Flow == RegistrationFlow.Email
                 ? _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_USER_CONFIRMATION_EMAIL_MESSAGE), _registrationSession.Destination)
                 : _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_USER_CONFIRMATION_SMS_MESSAGE), _registrationSession.Destination);

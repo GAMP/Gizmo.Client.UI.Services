@@ -56,4 +56,10 @@ public interface IRegistrationSessionService
     void SetRequiredUserInfo(RegistrationRequiredInfo? info);
     void SetFailedProviderChannelGuid(Guid? channelGuid);
     void Clear();
+
+    /// <summary>
+    /// Resets the contact confirmation and the entered profile while keeping the selected method,
+    /// the required user info and the agreement choices of the current registration.
+    /// </summary>
+    void ResetConfirmation();
 }

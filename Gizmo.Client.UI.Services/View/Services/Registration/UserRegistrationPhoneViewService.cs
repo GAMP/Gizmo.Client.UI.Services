@@ -4,7 +4,6 @@ using Gizmo.Client.UI.View.States;
 using Gizmo.UI;
 using Gizmo.UI.Services;
 using Gizmo.UI.View.Services;
-using Gizmo.Extensibility;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
@@ -185,11 +184,6 @@ namespace Gizmo.Client.UI.View.Services
             ViewState.IsLoading = false;
             ViewState.HasError = false;
             ViewState.ErrorMessage = string.Empty;
-
-            var capabilityGuid = _registrationSession.SelectedProvider?.CapabilityGuid ?? Guid.Empty;
-            ViewState.IsConfirmedWithoutCode = capabilityGuid == IntegrationCapabilities.WaitCall
-                || capabilityGuid == IntegrationCapabilities.PushConfirm;
-
             ResetValidationState();
             ViewState.RaiseChanged();
             return Task.CompletedTask;
