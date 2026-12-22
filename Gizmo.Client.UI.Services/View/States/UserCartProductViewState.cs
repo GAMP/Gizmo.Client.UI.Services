@@ -45,5 +45,62 @@ namespace Gizmo.Client.UI.View.States
         public long Number { get; internal set; }
 
         public string? Mark { get; internal set; }
+
+        /// <summary>
+        /// Server cart entries of a marked product line.
+        /// </summary>
+        /// <remarks>
+        /// The server holds a marked product as one entry per unit, the line shows them as a single line with the quantity equal to the entry count.<br></br>
+        /// Empty for any other product line.
+        /// </remarks>
+        private readonly List<Guid> _markedEntries = [];
+
+        /// <summary>
+        /// Gets if the line holds a marked product.
+        /// </summary>
+        internal bool IsMarked
+        {
+            get
+            {
+                lock (_markedEntries)
+                    return _markedEntries.Count > 0;
+            }
+        }
+
+        /// <summary>
+        /// Checks if the line owns the specified server entry.
+        /// </summary>
+        internal bool OwnsEntry(Guid entryId)
+        {
+            if (Guid == entryId)
+                return true;
+
+            lock (_markedEntries)
+                return _markedEntries.Contains(entryId);
+        }
+
+        /// <summary>
+        /// Gets the server entries of a marked product line.
+        /// </summary>
+        internal Guid[] GetMarkedEntries()
+        {
+            lock (_markedEntries)
+                return [.. _markedEntries];
+        }
+
+        internal void AddMarkedEntry(Guid entryId)
+        {
+            lock (_markedEntries)
+            {
+                if (!_markedEntries.Contains(entryId))
+                    _markedEntries.Add(entryId);
+            }
+        }
+
+        internal void RemoveMarkedEntry(Guid entryId)
+        {
+            lock (_markedEntries)
+                _markedEntries.Remove(entryId);
+        }
     }
 }

@@ -29,14 +29,21 @@ namespace Gizmo.Client.UI.View.States
         /// <returns></returns>
         public UserCartProductViewState Add(UserCartProductViewState state)
         {
-            return _entries.GetOrAdd(state.Guid, state);
+            var entry = _entries.GetOrAdd(state.Guid, state);
+
+            // number the newly added line so the latest line comes first
+            if (ReferenceEquals(entry, state))
+                state.Number = Interlocked.Increment(ref _lineNumber);
+
+            return entry;
         }
 
         public bool TryGetProductEntryViewState(Guid entryId, [NotNullWhen(true)] out UserCartProductViewState? viewState)
         {
             viewState = null;
 
-            viewState = Products.Where(entry => entry.Guid == entryId).FirstOrDefault();
+            // a marked product line also owns the server entries of its other units
+            viewState = Products.Where(entry => entry.OwnsEntry(entryId)).FirstOrDefault();
 
             return viewState != null;
         }
