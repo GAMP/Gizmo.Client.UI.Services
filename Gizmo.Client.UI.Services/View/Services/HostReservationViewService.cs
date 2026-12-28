@@ -28,6 +28,7 @@ namespace Gizmo.Client.UI.View.Services
             _gizmoClient = gizmoClient;
             _confirmReservationNotificationViewService = confirmReservationNotificationViewService;
             _confirmReservationDialogViewService = confirmReservationDialogViewService;
+            _reservationReloadTimer = new Timer(ReservationReloadCallback, null, Timeout.Infinite, Timeout.Infinite);
         }
 
         private readonly IGizmoClient _gizmoClient;
@@ -43,6 +44,10 @@ namespace Gizmo.Client.UI.View.Services
         private Timer? _reservationRefreshTimer = null;
         private const int RESERVATION_REFFRESH_INTERVAL = 1000;
 
+        private readonly Timer _reservationReloadTimer;
+        private const int RESERVATION_RELOAD_INTERVAL = 60000;
+        private const int RESERVATION_RELOAD_RETRY_INTERVAL = 5000;
+
         private CancellationTokenSource? _notificationCancellationTokenSource = null;
         private CancellationTokenSource? _dialogCancellationTokenSource = null;
         private CancellationTokenSource? _cancellationTokenSource;
@@ -51,26 +56,50 @@ namespace Gizmo.Client.UI.View.Services
         private async Task LoadNextHostReservation()
         {
             _cancellationTokenSource?.Cancel();
-            _cancellationTokenSource = new CancellationTokenSource();
+            var cancellationTokenSource = new CancellationTokenSource();
+            _cancellationTokenSource = cancellationTokenSource;
+            var cancellationToken = cancellationTokenSource.Token;
 
             try
             {
                 StopTimer();
+                ScheduleReload(Timeout.Infinite);
 
-                await Task.Delay(DebounceDelay, _cancellationTokenSource.Token);
-                _nextReservation = await _gizmoClient.ClientReservationGetAsync(_cancellationTokenSource.Token);
+                await Task.Delay(DebounceDelay, cancellationToken);
+                _nextReservation = await _gizmoClient.ClientReservationGetAsync(cancellationToken);
 
                 await ReservationRefresh();
 
                 StartTimer();
+
+                //an event might never reach us, reload periodically so that a stale reservation does not remain on the host
+                if (_nextReservation?.NextReservationId != null)
+                    ScheduleReload(RESERVATION_RELOAD_INTERVAL);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+                //superseded by a newer load
             }
             catch (Exception ex)
             {
                 Logger.LogError(ex, "Failed to load next host reservation.");
+
+                StartTimer();
+
+                //without a connection there is nothing to retry, the reservation is loaded again by the start up event raised on reconnect
+                if (_gizmoClient.IsConnected)
+                    ScheduleReload(RESERVATION_RELOAD_RETRY_INTERVAL);
             }
+        }
+
+        private void ScheduleReload(int dueTime)
+        {
+            _reservationReloadTimer.Change(dueTime, Timeout.Infinite);
+        }
+
+        private async void ReservationReloadCallback(object? state)
+        {
+            await LoadNextHostReservation();
         }
 
         private async void ReservationRefreshCallback(object? state)
@@ -312,6 +341,7 @@ namespace Gizmo.Client.UI.View.Services
             _gizmoClient.OnAPIEventMessage -= OnAPIEventMessage;
             _gizmoClient.StartUp -= OnStartUp;
             _gizmoClient.LoginStateChange -= OnLoginStateChange;
+            _reservationReloadTimer.Dispose();
 
             base.OnDisposing(isDisposing);
         }
@@ -436,44 +466,13 @@ namespace Gizmo.Client.UI.View.Services
                 }
             }
 
-            // TODO : Since we only going to be receiving only specific reservation events atm we could simply check reservation event by base type like this       
-            //if (e is Web.Api.Messaging.ReservationEventMessageBase)
-            //{
-
-            //}
-            // or with explicit function that check for desired event like IsExpectedEvent(IAPIEventMessage e)
-            // the other thing is debouncing, since in some cases 2-3 events might occur almost at same time and we will generate multiple calls to server
-
             // TODO : Looks like payment status change event is not accounted for here, this causes the current _nextReservation value to remain in same unpaid state
             // even when we have processed the payment and closed the payment dialog
 
 
-            //else if (e is ReservationHostActivatedEventMessage reservationHostActivatedEventMessage)
-            //{
-            //    _ = LoadNextHostReservation();
-            //}
-            else if (e is ReservationHostAddedEventMessage reservationHostAddedEventMessage)
+            else if (e is ReservationEventMessageBase)
             {
-                _ = LoadNextHostReservation();
-            }
-            else if (e is ReservationHostCancelledEventMessage reservationHostCancelledEventMessage)
-            {
-                _ = LoadNextHostReservation();
-            }
-            else if (e is ReservationHostCompletedEventMessage reservationHostCompletedEventMessage)
-            {
-                _ = LoadNextHostReservation();
-            }
-            else if (e is ReservationHostExpiredEventMessage reservationHostExpiredEventMessage)
-            {
-                _ = LoadNextHostReservation();
-            }
-            else if (e is ReservationHostUpdatedEventMessage reservationHostUpdatedEventMessage)
-            {
-                _ = LoadNextHostReservation();
-            }
-            else if (e is ReservationHostMovedEventMessage reservationHostMovedEventMessage)
-            {
+                //the server only sends events of reservations related to this host, bursts are debounced by the load
                 _ = LoadNextHostReservation();
             }
         }
