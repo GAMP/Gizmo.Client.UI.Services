@@ -44,6 +44,8 @@ namespace Gizmo.Client.UI.View.Services
             ViewState.PointsBalance = e.Points;
             ViewState.Outstanding = e.Outstanding;
             ViewState.Time = e.CreditedTime.HasValue ? TimeSpan.FromSeconds(e.CreditedTime.Value) : null;
+            ViewState.ReservationCutoffTime = e.CreditedReservationCutoffTime;
+            ViewState.TimeWithoutReservation = e.CreditedTimeWithoutReservation.HasValue ? TimeSpan.FromSeconds(e.CreditedTimeWithoutReservation.Value) : null;
             DebounceViewStateChanged();
         }
 
@@ -62,6 +64,8 @@ namespace Gizmo.Client.UI.View.Services
                     ViewState.PointsBalance = currentUserBalance.Points;
                     ViewState.Outstanding = currentUserBalance.TotalOutstanding;
                     ViewState.Time = currentUserBalance.AvailableCreditedTime.HasValue ? TimeSpan.FromSeconds(currentUserBalance.AvailableCreditedTime.Value) : null;
+                    ViewState.ReservationCutoffTime = currentUserBalance.CreditedReservationCutoffTime;
+                    ViewState.TimeWithoutReservation = currentUserBalance.CreditedTimeWithoutReservation.HasValue ? TimeSpan.FromSeconds(currentUserBalance.CreditedTimeWithoutReservation.Value) : null;
                 }
                 catch (Exception ex)
                 {
@@ -71,6 +75,11 @@ namespace Gizmo.Client.UI.View.Services
             else if (e.State == LoginState.LoggedOut)
             {
                 ViewState.SetDefaults();
+
+                //the call above resets nothing for this state, and the next user must not be shown the cut of this one
+                //while their own balance is still being read
+                ViewState.ReservationCutoffTime = null;
+                ViewState.TimeWithoutReservation = null;
             }
 
             DebounceViewStateChanged();

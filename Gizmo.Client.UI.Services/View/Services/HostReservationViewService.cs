@@ -119,6 +119,8 @@ namespace Gizmo.Client.UI.View.Services
                     var reservationTime = _nextReservation?.NextReservationTime == null ? _nextReservation?.NextReservationTime : _nextReservation.NextReservationTime.Value.ToLocalTime();
                     var reservationBlockTime = _nextReservation?.LoginBlockBeforeTime;
                     var reservationNotificationTime = _reservationOptions.CurrentValue.AlertBeforeTime;
+                    //decides only how the reservation texts are worded, never whether a warning or a prompt is shown
+                    var sessionEvictionDisabled = _reservationOptions.CurrentValue.DisableSessionEviction;
                     var reservationPaymentStatus = _nextReservation?.PaymentStatus;
                     var reservationDuration = _nextReservation?.Duration;
                     var reservationTotal = _nextReservation?.Total;
@@ -174,6 +176,7 @@ namespace Gizmo.Client.UI.View.Services
                         ViewState.Duration != reservationDuration ||
                         ViewState.Total != reservationTotal ||
                         ViewState.Outstanding != reservationOutstanding ||
+                        ViewState.SessionEvictionDisabled != sessionEvictionDisabled ||
                         !previousReservationHostIds.SequenceEqual(reservationHostIds))
                     {
                         bool important = false;
@@ -207,6 +210,7 @@ namespace Gizmo.Client.UI.View.Services
                         ViewState.Duration = reservationDuration;
                         ViewState.Total = reservationTotal;
                         ViewState.Outstanding = reservationOutstanding;
+                        ViewState.SessionEvictionDisabled = sessionEvictionDisabled;
                         ViewState.Hosts = reservationHosts?.Select(a => new ReservationInfoHostModel()
                         {
                             HostNumber = a.HostNumber,
