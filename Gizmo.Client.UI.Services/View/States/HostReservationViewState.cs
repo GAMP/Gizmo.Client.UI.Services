@@ -32,6 +32,14 @@ namespace Gizmo.Client.UI.View.States
 
         public ReservationPaymentStatus? ReservationPaymentStatus { get; internal set; }
 
+        /// <summary>
+        /// Whether the venue keeps running sessions when a reservation starts, instead of ending them.
+        /// </summary>
+        /// <remarks>
+        /// Only the wording depends on it: with this on, the reservation texts must not say that the session will end.
+        /// </remarks>
+        public bool SessionEvictionDisabled { get; internal set; }
+
         public bool Ignored { get; internal set; }
 
         public DateTime? DismissedTime { get; internal set; }

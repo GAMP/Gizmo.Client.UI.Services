@@ -20,6 +20,22 @@ namespace Gizmo.Client.UI.View.States
 
         public TimeSpan? Time { get; internal set; }
 
+        /// <summary>
+        /// Gets the moment, in UTC, at which the running session will be ended for a reservation on this host;
+        /// null when no reservation limits <see cref="Time"/>.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="Time"/> already stops at this moment. It is here so that a time shorter than the balance
+        /// allows can be explained to the user.
+        /// </remarks>
+        public DateTime? ReservationCutoffTime { get; internal set; }
+
+        /// <summary>
+        /// Gets the time <see cref="Time"/> would be without the reservation.
+        /// Meaningful only together with <see cref="ReservationCutoffTime"/>; null then means unlimited time.
+        /// </summary>
+        public TimeSpan? TimeWithoutReservation { get; internal set; }
+
         #endregion
     }
 }

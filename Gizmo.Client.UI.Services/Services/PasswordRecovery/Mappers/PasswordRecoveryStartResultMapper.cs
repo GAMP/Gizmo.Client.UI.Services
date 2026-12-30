@@ -30,6 +30,12 @@ internal static class PasswordRecoveryStartResultMapper
                 ExpiresInSeconds: callRequired.ExpiresInSeconds,
                 CapabilityGuid:   callRequired.CapabilityGuid),
 
+            ApprovalRequiredResult approvalRequired => new PasswordRecoveryStartResult.ApprovalRequired(
+                Token:            approvalRequired.Token,
+                Destination:      approvalRequired.MaskedRecipientAddress ?? ComputeDestination(request),
+                ExpiresInSeconds: approvalRequired.ExpiresInSeconds,
+                CapabilityGuid:   approvalRequired.CapabilityGuid),
+
             VerificationStartFailedResult failed => new PasswordRecoveryStartResult.Failed(PasswordRecoveryStartCodeMapper.Map(failed.Result)),
 
             _ => new PasswordRecoveryStartResult.Failed(PasswordRecoveryStartCode.Unknown),

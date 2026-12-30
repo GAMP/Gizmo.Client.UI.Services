@@ -29,6 +29,10 @@ namespace Gizmo.Client.UI.View.States
 
         public bool TimerExpired => SecondsLeft <= 0;
 
+        public string TimerDisplay => $"{SecondsLeft / 60:D2}:{SecondsLeft % 60:D2}";
+
+        public bool IsExpired { get; internal set; }
+
         public bool IsLoading { get; internal set; }
 
         public bool HasError { get; internal set; }

@@ -25,6 +25,7 @@ namespace Gizmo.Client.UI.View.Services
             IClientDialogService dialogService,
             UserChangePasswordViewService userChangePasswordViewService,
             UserChangeProfileViewService userChangeProfileViewService,
+            UserChangeUsernameViewService userChangeUsernameViewService,
             IOptions<ClientHomeOptions> clientHomeOptions,
             IUICompositionService uICompositionService,
             ILocalizationService localizationService) : base(viewState, logger, serviceProvider)
@@ -35,6 +36,7 @@ namespace Gizmo.Client.UI.View.Services
             _globalCancellationService = globalCancellationService;
             _userChangePasswordViewService = userChangePasswordViewService;
             _userChangeProfileViewService = userChangeProfileViewService;
+            _userChangeUsernameViewService = userChangeUsernameViewService;
             _dialogService = dialogService;
             _clientHomeOptions = clientHomeOptions;
             _uICompositionService = uICompositionService;
@@ -45,10 +47,13 @@ namespace Gizmo.Client.UI.View.Services
         private readonly GlobalCancellationService _globalCancellationService;
         private readonly UserChangePasswordViewService _userChangePasswordViewService;
         private readonly UserChangeProfileViewService _userChangeProfileViewService;
+        private readonly UserChangeUsernameViewService _userChangeUsernameViewService;
         private readonly IClientDialogService _dialogService;
         private readonly IOptions<ClientHomeOptions> _clientHomeOptions;
         private readonly IUICompositionService _uICompositionService;
         private readonly ILocalizationService _localizationService;
+
+        private const int USERNAME_MIN_LENGTH = 3;
 
         private bool _isLoggedIn = false;
         private CancellationTokenSource? _agreementSessionCancellation;
@@ -296,6 +301,21 @@ namespace Gizmo.Client.UI.View.Services
             catch (Exception ex)
             {
                 Logger.LogError(ex, "User profile update failed during login process.");
+            }
+
+            try
+            {
+                //usernames shorter than the minimum were allowed before, the user is offered a new one on every login
+                if (e.State == LoginState.LoginCompleted
+                    && e.UserProfile?.IsGuest == false
+                    && (e.UserProfile.UserName?.Length ?? 0) < USERNAME_MIN_LENGTH)
+                {
+                    await _userChangeUsernameViewService.StartAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "User username change failed during login process.");
             }
         }
 

@@ -95,6 +95,19 @@ public sealed class PasswordRecoverySessionService : IPasswordRecoverySessionSer
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    public void SetPushStartResult(string token, string destination, int expiresInSeconds)
+    {
+        Token = token;
+        Destination = destination;
+        RedirectUrl = string.Empty;
+        CallPhoneNumber = string.Empty;
+        CodeLength = 0;
+        ExpiresInSeconds = expiresInSeconds;
+        Action = PasswordRecoveryAction.Push;
+        IsTokenConfirmed = false;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     public void SetTokenConfirmed(bool value)
     {
         IsTokenConfirmed = value;

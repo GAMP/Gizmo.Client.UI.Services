@@ -103,6 +103,30 @@ namespace Gizmo.Client.UI.View.Services
                         NavigationService.NavigateTo(ClientRoutes.RegistrationConfirmationRoute);
                         break;
 
+                    // wait call — the destination is the number the user must call
+                    case RegistrationStartResult.CallRequired r:
+                        _registrationSession.SetStartResult(
+                            r.Token,
+                            r.PhoneNumber,
+                            0,
+                            r.ExpiresInSeconds,
+                            RegistrationFlow.Sms);
+                        _registrationSession.SetContactDetails(phone, ViewState.Country);
+                        NavigationService.NavigateTo(ClientRoutes.RegistrationConfirmationRoute);
+                        break;
+
+                    // push confirmation — the destination is the masked number the request was sent to
+                    case RegistrationStartResult.ApprovalRequired r:
+                        _registrationSession.SetStartResult(
+                            r.Token,
+                            r.Destination ?? string.Empty,
+                            0,
+                            r.ExpiresInSeconds,
+                            RegistrationFlow.Sms);
+                        _registrationSession.SetContactDetails(phone, ViewState.Country);
+                        NavigationService.NavigateTo(ClientRoutes.RegistrationConfirmationRoute);
+                        break;
+
                     case RegistrationStartResult.Failed { Code: RegistrationStartCode.NonUniqueInput }:
                         ViewState.HasError = true;
                         ViewState.ErrorMessage = _localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_REGISTRATION_VE_MOBILE_PHONE_USED));

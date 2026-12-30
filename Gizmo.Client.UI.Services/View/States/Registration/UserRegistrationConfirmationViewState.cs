@@ -16,6 +16,12 @@ namespace Gizmo.Client.UI.View.States
 
         public string ConfirmationCodeMessage { get; internal set; } = string.Empty;
 
+        public bool IsCall { get; internal set; }
+
+        public bool IsPush { get; internal set; }
+
+        public bool IsExpired { get; internal set; }
+
         public bool IsLoading { get; internal set; }
 
         public bool HasError { get; internal set; }

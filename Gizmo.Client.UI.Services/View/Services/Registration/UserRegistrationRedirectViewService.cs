@@ -46,7 +46,7 @@ namespace Gizmo.Client.UI.View.Services
         public Task NavigateBackAsync()
         {
             CancelQrExpiry();
-            _registrationSession.Clear();
+            _registrationSession.ResetConfirmation();
             NavigationService.NavigateTo(ClientRoutes.RegistrationProvidersRoute);
             return Task.CompletedTask;
         }
@@ -54,7 +54,7 @@ namespace Gizmo.Client.UI.View.Services
         public Task NavigateToProvidersAsync()
         {
             CancelQrExpiry();
-            _registrationSession.Clear();
+            _registrationSession.ResetConfirmation();
             NavigationService.NavigateTo(ClientRoutes.RegistrationProvidersRoute);
             return Task.CompletedTask;
         }

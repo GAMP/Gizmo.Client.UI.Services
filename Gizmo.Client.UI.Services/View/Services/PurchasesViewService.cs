@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Linq;
+using Gizmo.Client.Options;
 using Gizmo.Client.UI.View.States;
 using Gizmo.UI.Services;
 using Gizmo.UI.View.Services;
@@ -8,6 +9,7 @@ using Gizmo.Web.Api.Models;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Gizmo.Client.UI.View.Services
 {
@@ -22,12 +24,14 @@ namespace Gizmo.Client.UI.View.Services
             IServiceProvider serviceProvider,
             UserProductViewStateLookupService userProductViewStateLookupService,
             PaymentMethodViewStateLookupService paymentMethodViewStateLookupService,
-            ILocalizationService localizationService) : base(viewState, logger, serviceProvider)
+            ILocalizationService localizationService,
+            IOptionsMonitor<ClientInterfaceOptions> clientInterfaceOptions) : base(viewState, logger, serviceProvider)
         {
             _gizmoClient = gizmoClient;
             _userProductViewStateLookupService = userProductViewStateLookupService;
             _paymentMethodViewStateLookupService = paymentMethodViewStateLookupService;
             _localizationService = localizationService;
+            _clientInterfaceOptions = clientInterfaceOptions;
         }
         #endregion
 
@@ -36,6 +40,7 @@ namespace Gizmo.Client.UI.View.Services
         private readonly UserProductViewStateLookupService _userProductViewStateLookupService;
         private readonly PaymentMethodViewStateLookupService _paymentMethodViewStateLookupService;
         private readonly ILocalizationService _localizationService;
+        private readonly IOptionsMonitor<ClientInterfaceOptions> _clientInterfaceOptions;
         #endregion
 
         #region FUNCTIONS
@@ -159,6 +164,12 @@ namespace Gizmo.Client.UI.View.Services
 
         protected override async Task OnNavigatedIn(NavigationParameters navigationParameters, CancellationToken cToken = default)
         {
+            if (_clientInterfaceOptions.CurrentValue.DisableUserPurchaseHistory)
+            {
+                NavigationService.NavigateTo(ClientRoutes.UserProfileRoute);
+                return;
+            }
+
             await LoadAsync(cToken);
         }
     }

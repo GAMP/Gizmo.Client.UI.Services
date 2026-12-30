@@ -1,4 +1,5 @@
-﻿using Gizmo.Client.UI.Services;
+﻿using System.Collections.Concurrent;
+using Gizmo.Client.UI.Services;
 using Gizmo.Client.UI.View.States;
 using Gizmo.Server.Exceptions;
 using Gizmo.UI;
@@ -44,6 +45,9 @@ namespace Gizmo.Client.UI.View.Services
         private readonly IClientNotificationService _notificationService;
         private readonly IClientDialogService _dialogService;
         private readonly IAssemblyResourcesLocalizationService _assemblyResourcesLocalizationService;
+
+        // server entries of the marked product lines removed by the preprocessor, keyed by line id
+        private readonly ConcurrentDictionary<Guid, Guid[]> _removedMarkedEntries = [];
 
         #endregion
 
@@ -252,6 +256,10 @@ namespace Gizmo.Client.UI.View.Services
             }
             else if (request is RemoveEntryRequest removeEntryRequest)
             {
+                // a marked product line owns an entry per unit, keep them so the request handler can remove each of them
+                if (ViewState.TryGetProductEntryViewState(removeEntryRequest.EntryId, out var removedLine) && removedLine.IsMarked)
+                    _removedMarkedEntries[removeEntryRequest.EntryId] = removedLine.GetMarkedEntries();
+
                 // we can remove entry right away, what will happen is that if once we try to remove entry from server cart and fail
                 // the entry will reappear after an server cart refresh, we will be able to notify user of an error then
                 ViewState.TryRemoveEntry(removeEntryRequest.EntryId);
@@ -330,6 +338,9 @@ namespace Gizmo.Client.UI.View.Services
                 var userCartStateModel = cartStateModel.Carts.FirstOrDefault();
                 if (userCartStateModel != null)
                 {
+                    // server entries of each marked product line, one entry per unit
+                    var markedLineEntries = new Dictionary<UserCartProductViewState, List<CartEntryProductModel>>();
+
                     foreach (var cartEntryModel in userCartStateModel.Entries)
                     {
                         if (cartEntryModel is CartEntryProductModel productModel)
@@ -337,8 +348,13 @@ namespace Gizmo.Client.UI.View.Services
                             if (!ViewState.TryGetProductEntryViewState(productModel.Id, out var entryViewState) || entryViewState == null)
                             {
                                 var product = await _userProductViewStateLookupService.GetStateAsync(productModel.ProductId, cancellationToken);
+                                var isMarked = product.OrderOptions.HasFlag(OrderOptionType.IsMarkedProduct);
 
-                                entryViewState = ViewState.Add(new UserCartProductViewState()
+                                // an unknown unit of a marked product joins the line of that product
+                                if (isMarked)
+                                    entryViewState = ViewState.Products.FirstOrDefault(line => line.ProductId == productModel.ProductId && line.IsMarked);
+
+                                entryViewState ??= ViewState.Add(new UserCartProductViewState()
                                 {
                                     ProductId = productModel.ProductId,
                                     Guid = productModel.Id,
@@ -346,6 +362,19 @@ namespace Gizmo.Client.UI.View.Services
                                     ProductEntityType = product.ProductType,
                                     ProductName = product.Name,
                                 });
+
+                                if (isMarked)
+                                    entryViewState.AddMarkedEntry(productModel.Id);
+                            }
+
+                            // marked product line values are summed up from all of its entries below
+                            if (entryViewState.IsMarked)
+                            {
+                                if (!markedLineEntries.TryGetValue(entryViewState, out var lineEntries))
+                                    markedLineEntries[entryViewState] = lineEntries = [];
+
+                                lineEntries.Add(productModel);
+                                continue;
                             }
 
                             entryViewState.UnitPrice = productModel.UnitPrice;
@@ -363,6 +392,24 @@ namespace Gizmo.Client.UI.View.Services
                             Logger.LogWarning("Unexpected cart entry {entryType} encountered.", cartEntryModel.GetType());
                             continue;
                         }
+                    }
+
+                    foreach (var (markedLine, lineEntries) in markedLineEntries)
+                    {
+                        // forget units that are no longer in the server cart
+                        foreach (var entryId in markedLine.GetMarkedEntries().Except(lineEntries.Select(entry => entry.Id)))
+                            markedLine.RemoveMarkedEntry(entryId);
+
+                        var unitEntry = lineEntries[0];
+
+                        markedLine.UnitPrice = unitEntry.UnitPrice;
+                        markedLine.UnitPointsPrice = unitEntry.UnitPointsPrice;
+                        markedLine.OriginalUnitPrice = unitEntry.UnitListPrice;
+                        markedLine.IsCustomPrice = unitEntry.UnitPrice != unitEntry.UnitListPrice;
+                        markedLine.Quantity = lineEntries.Count;
+                        markedLine.TotalPointsAward = lineEntries.Sum(entry => entry.PointsAward);
+                        markedLine.TotalPrice = lineEntries.Sum(entry => entry.Total);
+                        markedLine.TotalPointsPrice = lineEntries.Sum(entry => entry.PointsTotal);
                     }
 
                     // since the server cart can dynamically change we need to sync all the local entries
@@ -503,11 +550,35 @@ namespace Gizmo.Client.UI.View.Services
                 var currentCartId = await CartGetOrCreateAsync(cancellationToken);
                 var targetProduct = await _userProductViewStateLookupService.GetStateAsync(request.ProductId, cancellationToken);
 
-                var currentProduct = ViewState.Products.FirstOrDefault();
+                // the line of the same product, wherever it is in the cart
+                var currentProduct = ViewState.Products.FirstOrDefault(line => line.ProductId == request.ProductId);
 
+                if (targetProduct.OrderOptions.HasFlag(OrderOptionType.IsMarkedProduct))
+                {
+                    // the server only accepts a marked product as one entry per unit, each unit is added as its own entry
+                    // and shown on the single line of the product
+                    for (int i = 0; i < (int)request.Quantity; i++)
+                    {
+                        var markedEntryId = await MarkedEntryAddAsync(currentCartId, request.ProductId, cancellationToken);
+
+                        if (currentProduct == null)
+                        {
+                            currentProduct = ViewState.Add(new UserCartProductViewState()
+                            {
+                                Guid = markedEntryId,
+                                ProductEntityType = targetProduct.ProductType,
+                                ProductId = request.ProductId,
+                                PurchaseOptions = targetProduct.PurchaseOptions,
+                                ProductName = targetProduct.Name,
+                            });
+                        }
+
+                        currentProduct.AddMarkedEntry(markedEntryId);
+                        currentProduct.Quantity = currentProduct.GetMarkedEntries().Length;
+                    }
+                }
                 // check if current line state allows or follows add as quantity logic
-                if (currentProduct != null &&
-                    currentProduct.ProductId == request.ProductId && (currentProduct.ProductEntityType == ProductType.Product || currentProduct.ProductEntityType == ProductType.ProductBundle))
+                else if (currentProduct != null && (currentProduct.ProductEntityType == ProductType.Product || currentProduct.ProductEntityType == ProductType.ProductBundle))
                 {
                     // we need to update quantity concurrently, this lock should not cause any performance problems, sure other approaches can be used
                     decimal newQuantity = 0;
@@ -555,7 +626,27 @@ namespace Gizmo.Client.UI.View.Services
             try
             {
                 var currentCartId = await CartGetOrCreateAsync(cancellationToken);
-                await _cartsWebApiClient.QuantityAsync(currentCartId, request.EntryId, request.Quantity, cancellationToken);
+
+                if (ViewState.TryGetProductEntryViewState(request.EntryId, out var markedLine) && markedLine.IsMarked && markedLine.ProductId.HasValue)
+                {
+                    // quantity of a marked product entry cannot be changed, units are added or removed as entries instead
+                    var markedEntries = markedLine.GetMarkedEntries();
+                    var difference = (int)request.Quantity - markedEntries.Length;
+
+                    for (int i = 0; i < difference; i++)
+                        markedLine.AddMarkedEntry(await MarkedEntryAddAsync(currentCartId, markedLine.ProductId.Value, cancellationToken));
+
+                    // the line keeps its own entry, the latest added units are removed first
+                    foreach (var markedEntryId in markedEntries.Where(entryId => entryId != markedLine.Guid).Reverse().Take(-difference))
+                    {
+                        await _cartsWebApiClient.RemoveAsync(currentCartId, markedEntryId, cancellationToken);
+                        markedLine.RemoveMarkedEntry(markedEntryId);
+                    }
+                }
+                else
+                {
+                    await _cartsWebApiClient.QuantityAsync(currentCartId, request.EntryId, request.Quantity, cancellationToken);
+                }
             }
             catch (Exception ex)
             {
@@ -563,12 +654,34 @@ namespace Gizmo.Client.UI.View.Services
             }
         }
 
+        /// <summary>
+        /// Adds a single unit of a marked product to the server cart.
+        /// </summary>
+        /// <returns>Created server entry id.</returns>
+        private async Task<Guid> MarkedEntryAddAsync(Guid cartId, int productId, CancellationToken cancellationToken)
+        {
+            var entryCreateResult = await _cartsWebApiClient.AddAsync(cartId, new CartEntryProductAddModel()
+            {
+                PayType = OrderLinePayType.Cash,
+                Quantity = 1,
+                ProductId = productId,
+                UnitPrice = null,
+            }, cancellationToken);
+
+            return entryCreateResult.Id;
+        }
+
         protected override async Task HandleRequestAsync(SetPayTypeRequest request, CancellationToken cancellationToken = default)
         {
             try
             {
                 var currentCartId = await CartGetOrCreateAsync(cancellationToken);
-                await _cartsWebApiClient.PayTypeAsync(currentCartId, request.EntryId, request.PayType, cancellationToken);
+
+                // the pay type of a marked product line applies to each of its entries
+                Guid[] entryIds = ViewState.TryGetProductEntryViewState(request.EntryId, out var line) && line.IsMarked ? line.GetMarkedEntries() : [request.EntryId];
+
+                foreach (var entryId in entryIds)
+                    await _cartsWebApiClient.PayTypeAsync(currentCartId, entryId, request.PayType, cancellationToken);
             }
             catch (Exception ex)
             {
@@ -586,7 +699,12 @@ namespace Gizmo.Client.UI.View.Services
             try
             {
                 var currentCartId = await CartGetOrCreateAsync(cancellationToken);
-                await _cartsWebApiClient.RemoveAsync(currentCartId, request.EntryId, cancellationToken);
+
+                // the line of a marked product is already removed by the preprocessor, its entries were kept aside to be removed here
+                Guid[] entryIds = _removedMarkedEntries.TryRemove(request.EntryId, out var markedEntries) ? markedEntries : [request.EntryId];
+
+                foreach (var entryId in entryIds)
+                    await _cartsWebApiClient.RemoveAsync(currentCartId, entryId, cancellationToken);
 
                 // entry will already be removed in preprocessor but just in case
                 ViewState.TryRemoveEntry(request.EntryId);

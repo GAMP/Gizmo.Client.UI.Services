@@ -5,5 +5,6 @@ public enum PasswordRecoveryAction
     None,
     Code,
     Redirect,
-    Call
+    Call,
+    Push
 }

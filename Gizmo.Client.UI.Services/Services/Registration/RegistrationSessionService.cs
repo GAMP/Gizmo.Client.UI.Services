@@ -115,6 +115,24 @@ public sealed class RegistrationSessionService : IRegistrationSessionService
 
     public void Clear()
     {
+        ResetConfirmationState();
+        AgreementsAccepted = false;
+        AgreementChoices = Array.Empty<RegistrationAgreementChoice>();
+        SelectedProvider = null;
+        RequiredUserInfo = null;
+        Changed?.Invoke(this, EventArgs.Empty);
+        Cleared?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void ResetConfirmation()
+    {
+        ResetConfirmationState();
+        Changed?.Invoke(this, EventArgs.Empty);
+        Cleared?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ResetConfirmationState()
+    {
         Token = string.Empty;
         Destination = string.Empty;
         CodeLength = 0;
@@ -133,12 +151,6 @@ public sealed class RegistrationSessionService : IRegistrationSessionService
         Phone = null;
         PhoneE164 = null;
         ShowAllProviders = false;
-        AgreementsAccepted = false;
-        AgreementChoices = Array.Empty<RegistrationAgreementChoice>();
-        SelectedProvider = null;
-        RequiredUserInfo = null;
         FailedProviderChannelGuid = null;
-        Changed?.Invoke(this, EventArgs.Empty);
-        Cleared?.Invoke(this, EventArgs.Empty);
     }
 }

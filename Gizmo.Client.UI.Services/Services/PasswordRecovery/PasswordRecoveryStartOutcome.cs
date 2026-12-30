@@ -41,6 +41,10 @@ internal static class PasswordRecoveryStartOutcome
                 session.SetCallStartResult(r.Token, r.PhoneNumber, r.ExpiresInSeconds);
                 return new Result.Started();
 
+            case PasswordRecoveryStartResult.ApprovalRequired r:
+                session.SetPushStartResult(r.Token, r.Destination ?? string.Empty, r.ExpiresInSeconds);
+                return new Result.Started();
+
             case PasswordRecoveryStartResult.Failed { Code: PasswordRecoveryStartCode.NonUniqueInput }:
                 return new Result.Failed(localizationService.GetString(nameof(Gizmo.Client.UI.Resources.Properties.Resources.GIZ_PASSWORD_RECOVERY_NON_UNIQUE_INPUT)));
 
